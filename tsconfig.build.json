@@ -1,0 +1,13 @@
+{
+  // The published package is plain JS: Node does not strip types inside
+  // node_modules, so `npx lumvi-agent` cannot run the .ts sources.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "dist",
+    "rootDir": "src",
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
+}

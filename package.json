@@ -1,0 +1,29 @@
+{
+  "name": "@lumvi/agent",
+  "version": "0.1.0",
+  "description": "Runs your Lumvi tasks with your own Claude Code, on your computer.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "lumvi-agent": "dist/bin.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "../../scripts/node-test.sh",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "tsc -p tsconfig.build.json"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "typescript": "5.9.3"
+  }
+}
