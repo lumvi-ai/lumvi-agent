@@ -8,11 +8,11 @@ import { deleteCreds, loadCreds, login, markPaired, session } from './auth.ts'
 import { detectClaude, NOT_INSTALLED } from './claude.ts'
 import { startRunner } from './runner.ts'
 
-const HELP = `Uso: npx @lumvi/agent [login | logout] [--server <url>]
+const HELP = `Uso: npx @lumviai/agent [login | logout] [--server <url>]
 
-  npx @lumvi/agent          entra na Lumvi (se preciso) e fica esperando tarefas
-  npx @lumvi/agent login    entra de novo e faz deste computador o do seu agente
-  npx @lumvi/agent logout   esquece o login neste computador
+  npx @lumviai/agent          entra na Lumvi (se preciso) e fica esperando tarefas
+  npx @lumviai/agent login    entra de novo e faz deste computador o do seu agente
+  npx @lumviai/agent logout   esquece o login neste computador
 
 Roda no seu computador, com o seu Claude Code. Fechou, parou.`
 
@@ -105,12 +105,12 @@ export async function main(
   })
   if (stop === 'not_paired') {
     log(
-      'Seu agente agora está pareado com outro computador. Para usar este, rode `npx @lumvi/agent login`.',
+      'Seu agente agora está pareado com outro computador. Para usar este, rode `npx @lumviai/agent login`.',
     )
     return 1
   }
   if (stop === 'sign_in') {
-    log('Sua sessão na Lumvi expirou. Rode `npx @lumvi/agent login`.')
+    log('Sua sessão na Lumvi expirou. Rode `npx @lumviai/agent login`.')
     return 1
   }
   return 0

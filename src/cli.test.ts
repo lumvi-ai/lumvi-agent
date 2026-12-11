@@ -120,7 +120,7 @@ test('an unknown command or flag prints the help', async () => {
   for (const argv of [['run'], ['--nope'], ['login', 'extra']]) {
     const w = world()
     assert.equal(await main(argv, w.opts), 1)
-    assert.match(w.lines[0] ?? '', /^Uso: npx @lumvi\/agent/)
+    assert.match(w.lines[0] ?? '', /^Uso: npx @lumviai\/agent/)
   }
   const w = world()
   assert.equal(await main(['--help'], w.opts), 0)
