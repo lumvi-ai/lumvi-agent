@@ -1,0 +1,18 @@
+# Keeps the dev dependencies (typescript, @types/node) and the CI actions up
+# to date: one grouped PR per ecosystem a week, so CI checks each bump.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ['*']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
