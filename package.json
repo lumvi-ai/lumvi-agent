@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "description": "Runs your Lumvi tasks with your own Claude Code, on your computer.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lumvi-ai/lumvi-agent.git"
+  },
+  "homepage": "https://github.com/lumvi-ai/lumvi-agent#readme",
+  "bugs": {
+    "url": "https://github.com/lumvi-ai/lumvi-agent/issues"
+  },
   "type": "module",
   "bin": {
     "lumvi-agent": "dist/bin.js"
@@ -18,7 +26,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "test": "../../scripts/node-test.sh",
+    "test": "node --test 'src/**/*.test.ts'",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "tsc -p tsconfig.build.json"
   },

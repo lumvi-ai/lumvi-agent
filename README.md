@@ -34,6 +34,17 @@ conectados**.
 The sign-in is kept in `~/.config/lumvi-agent/credentials.json` (readable only
 by you). `--server <url>` or `LUMVI_SERVER` points it at another Lumvi.
 
+## Develop
+
+```sh
+npm install
+npm test           # node --test, runs the .ts sources directly (Node 24)
+npm run typecheck
+npm run build      # dist/, what npm ships
+```
+
+The Lumvi API it talks to lives in Lumvi's own (private) app: `/api/agent/*`.
+
 ## License
 
 MIT
