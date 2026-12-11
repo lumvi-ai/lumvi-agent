@@ -63,6 +63,19 @@ export async function main(
     process.env.LUMVI_SERVER ??
     DEFAULT_SERVER
   ).replace(/\/+$/, '')
+  // The sign-in and every call carry a token: never over plain HTTP, but
+  // for a Lumvi running on this machine.
+  const { protocol, hostname: host } = new URL(server)
+  if (
+    protocol !== 'https:' &&
+    !(
+      protocol === 'http:' &&
+      ['localhost', '127.0.0.1', '[::1]'].includes(host)
+    )
+  ) {
+    log(`Endereço recusado: ${server}. Use https://.`)
+    return 1
+  }
   if (command === 'logout') {
     await deps.deleteCreds(server)
     log('Pronto: este computador saiu da Lumvi.')

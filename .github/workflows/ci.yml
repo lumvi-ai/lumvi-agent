@@ -3,6 +3,9 @@ on:
   push:
     branches: [main]
   pull_request:
+# Read-only token: CI runs code from pull requests.
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
