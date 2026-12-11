@@ -1,5 +1,5 @@
 {
-  "name": "@lumvi/agent",
+  "name": "@lumviai/agent",
   "version": "0.1.0",
   "description": "Runs your Lumvi tasks with your own Claude Code, on your computer.",
   "license": "MIT",

@@ -1,4 +1,4 @@
-# @lumvi/agent
+# @lumviai/agent
 
 Your Lumvi tasks, written by your own Claude Code, on your computer.
 
@@ -19,9 +19,9 @@ You need Node 20+ and [Claude Code](https://claude.com/claude-code), signed in
 (`claude`, then `/login`).
 
 ```sh
-npx @lumvi/agent          # signs in to Lumvi the first time, then waits for tasks
-npx @lumvi/agent login    # sign in again, and make this computer your agent's
-npx @lumvi/agent logout   # forget the sign-in on this computer
+npx @lumviai/agent          # signs in to Lumvi the first time, then waits for tasks
+npx @lumviai/agent login    # sign in again, and make this computer your agent's
+npx @lumviai/agent logout   # forget the sign-in on this computer
 ```
 
 Ctrl+C stops it. A task it was writing shows **Interrompido** in Lumvi, with
