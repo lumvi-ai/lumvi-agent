@@ -118,9 +118,6 @@ export function openBrowser(url: string) {
     .unref()
 }
 
-const DONE_PAGE = `<!doctype html><meta charset="utf-8"><title>Lumvi</title>
-<p style="font:16px system-ui;margin:3em">Pronto. Pode fechar esta aba e voltar ao terminal.</p>`
-
 /**
  * Registers this runner, sends the person to Lumvi's sign-in and consent,
  * and catches the code on a one-off loopback server.
@@ -151,8 +148,12 @@ export async function login(
     }
     const code = url.searchParams.get('code')
     const ok = url.searchParams.get('state') === state && code
-    res.writeHead(ok ? 200 : 400, { 'content-type': 'text/html' })
-    res.end(ok ? DONE_PAGE : 'Falhou. Volte ao terminal.')
+    // Lumvi's own page, in the language its consent page just used.
+    res
+      .writeHead(302, {
+        location: `${server}/agent/connected${ok ? '' : '?failed'}`,
+      })
+      .end()
     settle(
       ok
         ? { code }

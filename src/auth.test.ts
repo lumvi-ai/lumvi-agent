@@ -32,6 +32,8 @@ async function provider(t: TestContext) {
     calls: [] as string[],
     /** Requests that reached the redirect's target. */
     followed: [] as string[],
+    /** Where the sign-in tab was sent once done. */
+    landed: null as string | null,
   }
   let redirect = false
   let challenge = ''
@@ -94,7 +96,9 @@ async function provider(t: TestContext) {
     const back = new URL(q.get('redirect_uri') ?? '')
     back.searchParams.set('code', 'code-1')
     back.searchParams.set('state', state ?? q.get('state') ?? '')
-    void fetch(back)
+    void fetch(back, { redirect: 'manual' }).then((r) => {
+      seen.landed = r.headers.get('location')
+    })
   }
   return {
     server,
@@ -119,6 +123,8 @@ test('login registers for /api/agent with PKCE and saves the creds 0600', async 
   const p = await provider(t)
   const creds = await login(p.server, { open: p.browser(), log: quiet })
   assert.equal(creds.clientId, 'c1')
+  // The tab lands on Lumvi's page, which knows the person's language.
+  assert.equal(p.seen.landed, `${p.server}/agent/connected`)
   assert.equal(creds.accessToken, 'a1')
   assert.deepEqual(p.seen.registered?.resources, [`${p.server}/api/agent`])
   assert.equal(p.seen.registered?.scope, 'agent:run offline_access')
@@ -137,6 +143,8 @@ test('a callback with the wrong state is refused', async (t) => {
     /state_mismatch/,
   )
   assert.equal(p.seen.tokens.length, 0)
+  while (!p.seen.landed) await new Promise((r) => setTimeout(r, 5))
+  assert.equal(p.seen.landed, `${p.server}/agent/connected?failed`)
 })
 
 test('nobody coming back times out', async (t) => {
