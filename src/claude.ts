@@ -111,6 +111,14 @@ export async function runClaude(
     timeoutMs?: number
   },
 ): Promise<string> {
+  // Only the values this runner offers: the server's choice goes on Claude's
+  // command line, so anything else (say, a value starting with `--`) is
+  // refused rather than passed on.
+  if (
+    !CAPABILITIES.models.includes(model) ||
+    !CAPABILITIES.efforts.includes(effort)
+  )
+    throw new ClaudeError('failed', 'Modelo ou esforço desconhecido.')
   // A call that never returns would hold the run in Escrevendo for good: the
   // heartbeat keeps renewing its lease while the call is in hand (Renato #199).
   const deadline = AbortSignal.timeout(timeoutMs)

@@ -30,13 +30,22 @@ async function provider(t: TestContext) {
     registered: null as Record<string, unknown> | null,
     tokens: [] as URLSearchParams[],
     calls: [] as string[],
+    /** Requests that reached the redirect's target. */
+    followed: [] as string[],
   }
+  let redirect = false
   let challenge = ''
   let refreshOk = true
   let refreshStatus = 400
   let issued = 0
   const http = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://x')
+    if (url.pathname === '/elsewhere') {
+      seen.followed.push(await body(req))
+      return res.writeHead(200).end('{}')
+    }
+    if (redirect)
+      return res.writeHead(307, { location: '/elsewhere' }).end()
     if (url.pathname === '/api/auth/oauth2/register') {
       seen.registered = JSON.parse(await body(req))
       res.writeHead(201, { 'content-type': 'application/json' })
@@ -91,6 +100,9 @@ async function provider(t: TestContext) {
     server,
     seen,
     browser,
+    redirectAll: () => {
+      redirect = true
+    },
     refuseRefresh: () => {
       refreshOk = false
     },
@@ -153,6 +165,20 @@ test('an invalid token is refreshed once and the call retried', async (t) => {
   assert.equal(p.seen.tokens[0]?.get('refresh_token'), 'r0')
   assert.equal(p.seen.tokens[0]?.get('resource'), `${p.server}/api/agent`)
   assert.equal((await loadCreds(p.server))?.accessToken, 'a1')
+})
+
+test('a redirect is never followed with a secret: refresh, calls, sign-in', async (t) => {
+  const p = await provider(t)
+  p.redirectAll()
+  // The refresh (body: the refresh token) and the call (header: the bearer).
+  await assert.rejects(
+    session(creds(p.server, { expiresAt: Date.now() }))('/api/agent/heartbeat'),
+  )
+  await assert.rejects(session(creds(p.server))('/api/agent/heartbeat'))
+  await assert.rejects(
+    login(p.server, { open: p.browser(), log: quiet, timeoutMs: 1000 }),
+  )
+  assert.deepEqual(p.seen.followed, [])
 })
 
 test('a token about to run out is refreshed first, once for parallel calls', async (t) => {

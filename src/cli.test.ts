@@ -105,6 +105,17 @@ test('paired elsewhere, or signed out: says what to run, exits 1', async () => {
   }
 })
 
+test('a plain-HTTP server is refused, but for this machine', async () => {
+  const w = world()
+  assert.equal(await main(['--server', 'http://lumvi.example'], w.opts), 1)
+  assert.match(w.lines.at(-1) ?? '', /Use https:/)
+  for (const local of ['http://localhost:3000', 'http://127.0.0.1:3000']) {
+    const ok = world()
+    await main(['logout', '--server', local], ok.opts)
+    assert.match(ok.lines.at(-1) ?? '', /saiu da Lumvi/)
+  }
+})
+
 test('an unknown command or flag prints the help', async () => {
   for (const argv of [['run'], ['--nope'], ['login', 'extra']]) {
     const w = world()

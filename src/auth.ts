@@ -90,6 +90,9 @@ async function token(
 ) {
   const res = await fetch(`${server}/api/auth/oauth2/token`, {
     method: 'POST',
+    // Every call here carries a secret (code, refresh token, bearer): a
+    // 307/308 would replay it, body included, wherever it points (Renato #1).
+    redirect: 'error',
     signal,
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ ...form, resource: agentResource(server) }),
@@ -107,7 +110,8 @@ export function openBrowser(url: string) {
     process.platform === 'darwin'
       ? ['open', [url]]
       : process.platform === 'win32'
-        ? ['cmd', ['/c', 'start', '', url]]
+        ? // Not `cmd /c start`: cmd reads the URL's `&` as a command break.
+          ['rundll32', ['url.dll,FileProtocolHandler', url]]
         : ['xdg-open', [url]]
   spawn(cmd, args as string[], { stdio: 'ignore', detached: true })
     .on('error', () => {})
@@ -162,6 +166,7 @@ export async function login(
     const redirectUri = `http://127.0.0.1:${port}/callback`
     const registered = await fetch(`${server}/api/auth/oauth2/register`, {
       method: 'POST',
+      redirect: 'error',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         client_name: `lumvi-agent (${hostname()})`,
@@ -260,6 +265,7 @@ export function session(start: Creds): Post {
     const call = () =>
       fetch(`${creds.server}${path}`, {
         method: 'POST',
+        redirect: 'error',
         headers: {
           authorization: `Bearer ${creds.accessToken}`,
           'content-type': 'application/json',

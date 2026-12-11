@@ -50,6 +50,18 @@ test('passes the spike flags, the system prompt, and the turn on stdin', async (
   assert.equal(existsSync(seen.cwd), false, 'the temp folder is removed')
 })
 
+test('a model or effort this runner does not offer is refused, never passed on', async () => {
+  as('echo')
+  for (const bad of [
+    { model: '--dangerously-skip-permissions', effort: 'low' },
+    { model: 'sonnet', effort: '--add-dir=/' },
+  ])
+    await assert.rejects(runClaude(draft, bad), (e: ClaudeError) => {
+      assert.equal(e.code, 'failed')
+      return true
+    })
+})
+
 test('without a system message there is no --system-prompt', async () => {
   as('echo')
   const seen = JSON.parse(
