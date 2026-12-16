@@ -45,6 +45,14 @@ function world({
       runner = o
       return stop
     },
+    which: async (name: string) => `/opt/bin/${name}`,
+    installService: async (o: { claude: string; server?: string }) => {
+      did.push(`install ${o.claude} ${o.server ?? 'default'}`)
+      return '/tmp/lumvi-agent.log'
+    },
+    uninstallService: async () => {
+      did.push('uninstall')
+    },
   }
   return {
     did,
@@ -145,4 +153,42 @@ test('a restart before the pairing landed pairs again, and the pairing is record
     `load ${DEFAULT_SERVER}`,
     `paired ${DEFAULT_SERVER}`,
   ])
+})
+
+test('install signs in if needed, then installs the background service', async () => {
+  const w = world({ saved: null })
+  assert.equal(await main(['install'], w.opts), 0)
+  assert.deepEqual(w.did, [
+    `load ${DEFAULT_SERVER}`,
+    `login ${DEFAULT_SERVER}`,
+    'install /opt/bin/claude default',
+  ])
+  assert.equal(w.runner(), null)
+  assert.match(w.lines.at(-1) ?? '', /segundo plano.*\/tmp\/lumvi-agent\.log/)
+})
+
+test('install keeps a saved sign-in and passes a non-default server', async () => {
+  const w = world()
+  await main(['install', '--server', 'http://localhost:5177'], w.opts)
+  assert.deepEqual(w.did, [
+    'load http://localhost:5177',
+    'install /opt/bin/claude http://localhost:5177',
+  ])
+})
+
+test('uninstall removes the service without touching the sign-in', async () => {
+  const w = world()
+  assert.equal(await main(['uninstall'], w.opts), 0)
+  assert.deepEqual(w.did, ['uninstall'])
+})
+
+test('as the service: never opens a sign-in, and exits 0 so it is not restarted', async () => {
+  const signedOut = world({ saved: null })
+  assert.equal(await main([], { ...signedOut.opts, service: true }), 0)
+  assert.deepEqual(signedOut.did, [`load ${DEFAULT_SERVER}`])
+  assert.match(signedOut.lines.at(-1) ?? '', /install/)
+  for (const stop of ['not_paired', 'sign_in'] as const) {
+    const w = world({ stop })
+    assert.equal(await main([], { ...w.opts, service: true }), 0)
+  }
 })
