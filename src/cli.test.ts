@@ -155,11 +155,10 @@ test('a restart before the pairing landed pairs again, and the pairing is record
   ])
 })
 
-test('install signs in if needed, then installs the background service', async () => {
-  const w = world({ saved: null })
+test('install signs in afresh, then installs the background service', async () => {
+  const w = world()
   assert.equal(await main(['install'], w.opts), 0)
   assert.deepEqual(w.did, [
-    `load ${DEFAULT_SERVER}`,
     `login ${DEFAULT_SERVER}`,
     'install /opt/bin/claude default',
   ])
@@ -167,11 +166,11 @@ test('install signs in if needed, then installs the background service', async (
   assert.match(w.lines.at(-1) ?? '', /segundo plano.*\/tmp\/lumvi-agent\.log/)
 })
 
-test('install keeps a saved sign-in and passes a non-default server', async () => {
+test('install passes a non-default server to the service', async () => {
   const w = world()
   await main(['install', '--server', 'http://localhost:5177'], w.opts)
   assert.deepEqual(w.did, [
-    'load http://localhost:5177',
+    'login http://localhost:5177',
     'install /opt/bin/claude http://localhost:5177',
   ])
 })
@@ -190,5 +189,6 @@ test('as the service: never opens a sign-in, and exits 0 so it is not restarted'
   for (const stop of ['not_paired', 'sign_in'] as const) {
     const w = world({ stop })
     assert.equal(await main([], { ...w.opts, service: true }), 0)
+    assert.match(w.lines.at(-1) ?? '', /agent install`/)
   }
 })

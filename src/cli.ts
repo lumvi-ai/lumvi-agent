@@ -103,7 +103,13 @@ export async function main(
     log(NOT_INSTALLED)
     return 1
   }
-  const saved = command === 'login' ? null : await deps.loadCreds(server)
+  // install always signs in afresh: it is what the service's "signed out"
+  // and "paired elsewhere" exits tell you to run, and a saved but expired
+  // sign-in would just stop the service again.
+  const saved =
+    command === 'login' || command === 'install'
+      ? null
+      : await deps.loadCreds(server)
   // A service exit of 0 tells launchd/systemd not to restart it.
   if (!saved && service) {
     log('Sem login na Lumvi. Rode `npx @lumviai/agent install`.')
@@ -141,12 +147,14 @@ export async function main(
   })
   if (stop === 'not_paired') {
     log(
-      'Seu agente agora está pareado com outro computador. Para usar este, rode `npx @lumviai/agent login`.',
+      `Seu agente agora está pareado com outro computador. Para usar este, rode \`npx @lumviai/agent ${service ? 'install' : 'login'}\`.`,
     )
     return service ? 0 : 1
   }
   if (stop === 'sign_in') {
-    log('Sua sessão na Lumvi expirou. Rode `npx @lumviai/agent install`.')
+    log(
+      `Sua sessão na Lumvi expirou. Rode \`npx @lumviai/agent ${service ? 'install' : 'login'}\`.`,
+    )
     return service ? 0 : 1
   }
   return 0

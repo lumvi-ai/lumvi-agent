@@ -21,7 +21,7 @@ You need Node 20+ and [Claude Code](https://claude.com/claude-code), signed in
 (`claude`, then `/login`).
 
 ```sh
-npx @lumviai/agent install  # signs in if needed, then runs in the background (macOS, Linux)
+npx @lumviai/agent install  # signs in, then runs in the background (macOS, Linux)
 npx @lumviai/agent uninstall # stops it and removes the background service
 npx @lumviai/agent          # signs in if needed, then waits for tasks in this terminal
 npx @lumviai/agent login    # sign in again, and make this computer your agent's
