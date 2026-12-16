@@ -1,20 +1,26 @@
 // lumvi-agent: your Lumvi tasks, written by your own Claude Code, on your
 // computer. `lumvi-agent` signs in if needed and runs until Ctrl+C;
 // `lumvi-agent login` signs in again (and makes this computer the paired
-// one); `lumvi-agent logout` forgets the sign-in.
+// one); `lumvi-agent logout` forgets the sign-in; `install` / `uninstall`
+// run it in the background, started at login (service.ts).
 import { hostname } from 'node:os'
 import { parseArgs } from 'node:util'
 import { deleteCreds, loadCreds, login, markPaired, session } from './auth.ts'
 import { detectClaude, NOT_INSTALLED } from './claude.ts'
 import { startRunner } from './runner.ts'
+import { installService, uninstallService, which } from './service.ts'
 
-const HELP = `Uso: npx @lumviai/agent [login | logout] [--server <url>]
+const HELP = `Uso: npx @lumviai/agent [install | uninstall | login | logout] [--server <url>]
 
-  npx @lumviai/agent          entra na Lumvi (se preciso) e fica esperando tarefas
-  npx @lumviai/agent login    entra de novo e faz deste computador o do seu agente
-  npx @lumviai/agent logout   esquece o login neste computador
+  npx @lumviai/agent install    entra na Lumvi (se preciso) e roda em segundo plano, desde o login
+  npx @lumviai/agent uninstall  para e remove o modo em segundo plano
+  npx @lumviai/agent            entra na Lumvi (se preciso) e espera tarefas neste terminal
+  npx @lumviai/agent login      entra de novo e faz deste computador o do seu agente
+  npx @lumviai/agent logout     esquece o login neste computador
 
-Roda no seu computador, com o seu Claude Code. Fechou, parou.`
+Roda no seu computador, com o seu Claude Code.`
+
+const COMMANDS = ['install', 'uninstall', 'login', 'logout']
 
 export const DEFAULT_SERVER = 'https://app.lumvi.ai'
 
@@ -39,7 +45,13 @@ export async function main(
       session,
       markPaired,
       startRunner,
+      which,
+      installService,
+      uninstallService,
     },
+    // Set in the background service's environment (service.ts): nobody
+    // is there to sign in, and a restart can't fix a lost sign-in.
+    service = process.env.LUMVI_AGENT_SERVICE === '1',
   } = {},
 ): Promise<number> {
   let args: ReturnType<typeof parse>
@@ -53,7 +65,7 @@ export async function main(
   if (
     args.values.help ||
     extra.length ||
-    (command && !['login', 'logout'].includes(command))
+    (command && !COMMANDS.includes(command))
   ) {
     log(HELP)
     return args.values.help ? 0 : 1
@@ -81,14 +93,52 @@ export async function main(
     log('Pronto: este computador saiu da Lumvi.')
     return 0
   }
+  if (command === 'uninstall') {
+    await deps.uninstallService()
+    log('Pronto: o Lumvi Agent não roda mais em segundo plano.')
+    return 0
+  }
   const claude = await deps.detectClaude()
   if (!claude) {
     log(NOT_INSTALLED)
     return 1
   }
-  const creds =
-    (command === 'login' ? null : await deps.loadCreds(server)) ??
-    (await deps.login(server, { log }))
+  // The key lives in this shell only, and we don't copy a secret into a
+  // plist or unit file: with a key, the terminal mode is the way.
+  if (command === 'install' && process.env.ANTHROPIC_API_KEY) {
+    log(
+      'Com ANTHROPIC_API_KEY, o Lumvi Agent não roda em segundo plano: a chave fica só neste terminal. Use `npx @lumviai/agent` e deixe o terminal aberto, ou remova a chave para usar a sua assinatura do Claude.',
+    )
+    return 1
+  }
+  // install always signs in afresh: it is what the service's "signed out"
+  // and "paired elsewhere" exits tell you to run, and a saved but expired
+  // sign-in would just stop the service again.
+  const saved =
+    command === 'login' || command === 'install'
+      ? null
+      : await deps.loadCreds(server)
+  // A service exit of 0 tells launchd/systemd not to restart it.
+  if (!saved && service) {
+    log('Sem login na Lumvi. Rode `npx @lumviai/agent install`.')
+    return 0
+  }
+  const creds = saved ?? (await deps.login(server, { log }))
+  if (command === 'install') {
+    const path = process.env.LUMVI_AGENT_CLAUDE ?? (await deps.which('claude'))
+    if (!path) {
+      log(NOT_INSTALLED)
+      return 1
+    }
+    const logs = await deps.installService({
+      claude: path,
+      server: server === DEFAULT_SERVER ? undefined : server,
+    })
+    log(
+      `Pronto: o Lumvi Agent roda em segundo plano e abre sozinho quando você entra no computador. Registro: ${logs}`,
+    )
+    return 0
+  }
   log(
     `Claude Code ${claude.version}, ${process.env.ANTHROPIC_API_KEY ? 'com a sua chave de API (ANTHROPIC_API_KEY)' : 'com a sua assinatura do Claude'}.`,
   )
@@ -105,13 +155,15 @@ export async function main(
   })
   if (stop === 'not_paired') {
     log(
-      'Seu agente agora está pareado com outro computador. Para usar este, rode `npx @lumviai/agent login`.',
+      `Seu agente agora está pareado com outro computador. Para usar este, rode \`npx @lumviai/agent ${service ? 'install' : 'login'}\`.`,
     )
-    return 1
+    return service ? 0 : 1
   }
   if (stop === 'sign_in') {
-    log('Sua sessão na Lumvi expirou. Rode `npx @lumviai/agent login`.')
-    return 1
+    log(
+      `Sua sessão na Lumvi expirou. Rode \`npx @lumviai/agent ${service ? 'install' : 'login'}\`.`,
+    )
+    return service ? 0 : 1
   }
   return 0
 }
