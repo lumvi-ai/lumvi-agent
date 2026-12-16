@@ -28,6 +28,10 @@ npx @lumviai/agent login    # sign in again, and make this computer your agent's
 npx @lumviai/agent logout   # forget the sign-in on this computer
 ```
 
+With `ANTHROPIC_API_KEY`, `install` refuses: the key is only in your shell,
+and it is not copied to a service file. Run `npx @lumviai/agent` in a terminal
+instead. Windows: terminal mode only, for now.
+
 In the background it runs from `~/.lumvi-agent` as a LaunchAgent
 (`~/Library/LaunchAgents/ai.lumvi.agent.plist`, log in
 `~/Library/Logs/lumvi-agent.log`) on macOS, or a systemd user service

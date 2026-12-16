@@ -101,6 +101,7 @@ const uid = () => String(process.getuid?.() ?? '')
 
 // bootout returns before the service is gone, and a bootstrap meanwhile
 // fails (I/O error 5): wait until launchd no longer knows it, up to 10 s.
+// Still there after that: say so, before any file is removed.
 async function bootout() {
   const target = `gui/${uid()}/${LABEL}`
   await run('launchctl', ['bootout', target]).catch(() => {})
@@ -109,6 +110,7 @@ async function bootout() {
       return
     await new Promise((r) => setTimeout(r, 200))
   }
+  throw new Error(`Não consegui parar o Lumvi Agent (launchctl bootout ${target}).`)
 }
 
 /** Copies this package to ~/.lumvi-agent and (re)starts the service. */
@@ -173,9 +175,11 @@ export async function uninstallService(
     await bootout()
     await rm(plistFile(), { force: true })
   } else if (platform === 'linux') {
-    await run('systemctl', ['--user', 'disable', '--now', 'lumvi-agent.service']).catch(
-      () => {},
-    )
+    // No unit: nothing to stop. With one, a failed stop throws before the
+    // files go, so it never says "done" while the service still runs.
+    const installed = await access(unitFile()).then(() => true, () => false)
+    if (installed)
+      await run('systemctl', ['--user', 'disable', '--now', 'lumvi-agent.service'])
     await rm(unitFile(), { force: true })
     await run('systemctl', ['--user', 'daemon-reload']).catch(() => {})
   }

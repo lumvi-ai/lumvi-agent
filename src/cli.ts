@@ -103,6 +103,14 @@ export async function main(
     log(NOT_INSTALLED)
     return 1
   }
+  // The key lives in this shell only, and we don't copy a secret into a
+  // plist or unit file: with a key, the terminal mode is the way.
+  if (command === 'install' && process.env.ANTHROPIC_API_KEY) {
+    log(
+      'Com ANTHROPIC_API_KEY, o Lumvi Agent não roda em segundo plano: a chave fica só neste terminal. Use `npx @lumviai/agent` e deixe o terminal aberto, ou remova a chave para usar a sua assinatura do Claude.',
+    )
+    return 1
+  }
   // install always signs in afresh: it is what the service's "signed out"
   // and "paired elsewhere" exits tell you to run, and a saved but expired
   // sign-in would just stop the service again.

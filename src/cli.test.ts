@@ -192,3 +192,14 @@ test('as the service: never opens a sign-in, and exits 0 so it is not restarted'
     assert.match(w.lines.at(-1) ?? '', /agent install`/)
   }
 })
+
+test('install with ANTHROPIC_API_KEY keeps you on the terminal mode', async (t) => {
+  process.env.ANTHROPIC_API_KEY = 'x'
+  t.after(() => {
+    delete process.env.ANTHROPIC_API_KEY
+  })
+  const w = world()
+  assert.equal(await main(['install'], w.opts), 1)
+  assert.deepEqual(w.did, [])
+  assert.match(w.lines.at(-1) ?? '', /npx @lumviai\/agent` e deixe o terminal aberto/)
+})
