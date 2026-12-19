@@ -17,14 +17,14 @@ function world({
   saved = CREDS as Creds | null,
   claude = { version: '9.9.9' } as { version: string } | null,
   stop = 'stopped' as Stop,
-  repo = null as string | null,
+  repos = {} as Record<string, string>,
 } = {}) {
   const did: string[] = []
   const lines: string[] = []
   let runner: {
     pair: boolean
     onPaired: () => Promise<void>
-    repo: string | null
+    repos: Record<string, string>
   } | null = null
   const deps = {
     loadCreds: async (server: string) => {
@@ -46,7 +46,7 @@ function world({
     startRunner: async (o: {
       pair: boolean
       onPaired: () => Promise<void>
-      repo: string | null
+      repos: Record<string, string>
     }) => {
       runner = o
       return stop
@@ -59,10 +59,12 @@ function world({
     uninstallService: async () => {
       did.push('uninstall')
     },
-    loadRepo: async () => repo,
+    loadRepos: async () => repos,
     saveRepo: async (path: string) => {
       did.push(`repo ${path}`)
-      return path === '/nope' ? null : `/abs${path}`
+      if (path === '/nope') return { error: 'not_found' as const }
+      if (path === '/plain') return { error: 'no_github' as const }
+      return { repo: 'acme/site', folder: `/abs${path}` }
     },
   }
   return {
@@ -215,28 +217,34 @@ test('install with ANTHROPIC_API_KEY keeps you on the terminal mode', async (t) 
   assert.match(w.lines.at(-1) ?? '', /npx @lumviai\/agent` e deixe o terminal aberto/)
 })
 
-test('repo saves the site folder, or shows it; the runner gets it', async () => {
+test('repo saves the site folder under its GitHub repo, or lists them; the runner gets them', async () => {
   const set = world()
   assert.equal(await main(['repo', '/site'], set.opts), 0)
   assert.deepEqual(set.did, ['repo /site'])
-  assert.match(set.lines.at(-1) ?? '', /Repositório do site: \/abs\/site/)
-  const missing = world()
-  assert.equal(await main(['repo', '/nope'], missing.opts), 1)
-  assert.match(missing.lines.at(-1) ?? '', /Pasta não encontrada/)
+  assert.match(set.lines.at(-1) ?? '', /acme\/site são lidas em \/abs\/site/)
+  for (const [path, text] of [
+    ['/nope', /Pasta não encontrada/],
+    ['/plain', /não tem um repositório do GitHub/],
+  ] as const) {
+    const w = world()
+    assert.equal(await main(['repo', path], w.opts), 1)
+    assert.match(w.lines.at(-1) ?? '', text)
+  }
   const none = world()
   assert.equal(await main(['repo'], none.opts), 0)
   assert.match(none.lines.at(-1) ?? '', /Nenhuma pasta definida/)
-  const shown = world({ repo: '/abs/site' })
+  const repos = { 'acme/site': '/abs/site' }
+  const shown = world({ repos })
   assert.equal(await main(['repo'], shown.opts), 0)
-  assert.match(shown.lines.at(-1) ?? '', /\/abs\/site/)
+  assert.equal(shown.lines.at(-1), 'acme/site: /abs/site')
   assert.equal(await main(['repo', 'a', 'b'], world().opts), 1)
 
-  const running = world({ repo: '/abs/site' })
+  const running = world({ repos })
   await main([], running.opts)
-  assert.equal(running.runner()?.repo, '/abs/site')
-  assert.ok(running.lines.some((l) => l.includes('lidas em /abs/site')))
+  assert.deepEqual(running.runner()?.repos, repos)
+  assert.ok(running.lines.some((l) => l.includes('Páginas novas de acme/site')))
   const without = world()
   await main([], without.opts)
-  assert.equal(without.runner()?.repo, null)
+  assert.deepEqual(without.runner()?.repos, {})
   assert.ok(without.lines.some((l) => l.includes('repo <pasta>')))
 })

@@ -472,7 +472,7 @@ test('a page run reads the repository and sends the files straight to complete',
     seen.push(o)
     return '{"files":[]}'
   }
-  const page = { ...RUN, kind: 'page' }
+  const page = { ...RUN, kind: 'page', repo: 'Acme/Site' }
   const l = lumvi(
     {
       '/api/agent/claim': [{ status: 200, body: page }, { status: 204 }],
@@ -482,7 +482,13 @@ test('a page run reads the repository and sends the files straight to complete',
     },
     (c) => hits(c, '/complete') > 0,
   )
-  await startRunner({ ...fast, ...l, pair: false, claude, repo: '/site' })
+  await startRunner({
+    ...fast,
+    ...l,
+    pair: false,
+    claude,
+    repos: { 'acme/site': '/site' },
+  })
   assert.equal(seen[0]?.repo, '/site')
   assert.equal(hits(l.calls, '/check'), 0)
   const done = l.calls.find((c) => c.path.endsWith('/complete'))
@@ -497,7 +503,7 @@ test('a page run reads the repository and sends the files straight to complete',
 })
 
 test('a page run opens its PR; without a folder it is left to its lease', async () => {
-  const page = { ...RUN, kind: 'page' }
+  const page = { ...RUN, kind: 'page', repo: 'Acme/Site' }
   const ok = lumvi(
     {
       '/api/agent/claim': [{ status: 200, body: page }, { status: 204 }],
@@ -512,7 +518,7 @@ test('a page run opens its PR; without a folder it is left to its lease', async 
     ...ok,
     pair: false,
     claude: async () => '{"files":[]}',
-    repo: '/site',
+    repos: { 'acme/site': '/site' },
   })
   assert.match(ok.lines.join('\n'), /a Lumvi abre o PR/)
 
@@ -527,10 +533,32 @@ test('a page run opens its PR; without a folder it is left to its lease', async 
     claude: async () => 'x',
   })
   assert.equal(hits(bare.calls, '/complete'), 0)
-  assert.match(bare.lines.join('\n'), /sem pasta do repositório/)
+  assert.match(bare.lines.join('\n'), /sem pasta para Acme\/Site/)
   const beat = bare.calls.find((c) => c.path === '/api/agent/heartbeat')
   assert.equal(
     (beat?.body.capabilities as { pages?: boolean } | undefined)?.pages,
     false,
   )
+})
+
+test("a page run for another site's repository never reads this folder", async () => {
+  let ran = 0
+  const other = { ...RUN, kind: 'page', repo: 'beta/www' }
+  const l = lumvi(
+    { '/api/agent/claim': [{ status: 200, body: other }, { status: 204 }] },
+    (c) => hits(c, '/claim') > 1,
+  )
+  await startRunner({
+    ...fast,
+    ...l,
+    pair: false,
+    claude: async () => {
+      ran++
+      return 'x'
+    },
+    repos: { 'acme/site': '/site' },
+  })
+  assert.equal(ran, 0)
+  assert.equal(hits(l.calls, '/complete'), 0)
+  assert.match(l.lines.join('\n'), /sem pasta para beta\/www/)
 })

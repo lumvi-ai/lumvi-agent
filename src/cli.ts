@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util'
 import { deleteCreds, loadCreds, login, markPaired, session } from './auth.ts'
 import { detectClaude, NOT_INSTALLED } from './claude.ts'
 import { startRunner } from './runner.ts'
-import { loadRepo, saveRepo } from './settings.ts'
+import { loadRepos, saveRepo } from './settings.ts'
 import { installService, uninstallService, which } from './service.ts'
 
 const HELP = `Uso: npx @lumviai/agent [install | uninstall | login | logout | repo <pasta>] [--server <url>]
@@ -50,7 +50,7 @@ export async function main(
       which,
       installService,
       uninstallService,
-      loadRepo,
+      loadRepos,
       saveRepo,
     },
     // Set in the background service's environment (service.ts): nobody
@@ -69,14 +69,25 @@ export async function main(
   // `repo` takes one folder (or none, to show it); the others take nothing.
   if (command === 'repo' && extra.length <= 1 && !args.values.help) {
     const [path] = extra
-    const repo = path ? await deps.saveRepo(path) : await deps.loadRepo()
-    if (path && !repo) {
-      log(`Pasta não encontrada: ${path}`)
-      return 1
+    if (path) {
+      const saved = await deps.saveRepo(path)
+      if ('error' in saved) {
+        log(
+          saved.error === 'not_found'
+            ? `Pasta não encontrada: ${path}`
+            : `${path} não tem um repositório do GitHub como origin.`,
+        )
+        return 1
+      }
+      log(
+        `Pronto: páginas de ${saved.repo} são lidas em ${saved.folder}. Reinicie o agente (\`npx @lumviai/agent install\` ou Ctrl+C e rode de novo) para valer.`,
+      )
+      return 0
     }
+    const repos = Object.entries(await deps.loadRepos())
     log(
-      repo
-        ? `Repositório do site: ${repo}. Reinicie o agente (\`npx @lumviai/agent install\` ou Ctrl+C e rode de novo) para valer.`
+      repos.length
+        ? repos.map(([repo, folder]) => `${repo}: ${folder}`).join('\n')
         : 'Nenhuma pasta definida. Use `npx @lumviai/agent repo <pasta do repositório do site>`.',
     )
     return 0
@@ -161,10 +172,10 @@ export async function main(
   log(
     `Claude Code ${claude.version}, ${process.env.ANTHROPIC_API_KEY ? 'com a sua chave de API (ANTHROPIC_API_KEY)' : 'com a sua assinatura do Claude'}.`,
   )
-  const repo = await deps.loadRepo()
+  const repos = await deps.loadRepos()
   log(
-    repo
-      ? `Páginas novas: lidas em ${repo}.`
+    Object.keys(repos).length
+      ? `Páginas novas de ${Object.keys(repos).join(', ')}.`
       : 'Para criar páginas novas, defina a pasta do site: `npx @lumviai/agent repo <pasta>`.',
   )
   log('Conectado à Lumvi. Aguardando tarefas; Ctrl+C para parar.')
@@ -175,7 +186,7 @@ export async function main(
     // landed (Renato #199).
     pair: Boolean(creds.pairPending),
     onPaired: () => deps.markPaired(server),
-    repo,
+    repos,
     log,
     signal,
   })
