@@ -10,6 +10,10 @@ type Claimed = {
   attemptId: string
   model: string
   effort: string
+  /** `page`: the files for a new page, read from the repository (Lumvi 0.3+). */
+  kind?: 'draft' | 'page'
+  /** A page run: the GitHub repository (`owner/name`) its PR goes to. */
+  repo?: string
   messages: Msg[]
 }
 
@@ -34,6 +38,7 @@ export async function startRunner({
   pair,
   onPaired = async () => {},
   claude = runClaude,
+  repos = {},
   log = console.log,
   signal,
   heartbeatMs = 30_000,
@@ -47,6 +52,8 @@ export async function startRunner({
   /** The pairing heartbeat landed; called once. */
   onPaired?: () => Promise<void>
   claude?: typeof runClaude
+  /** GitHub repository → its folder here: with any, this runner takes page runs. */
+  repos?: Record<string, string>
   log?: (line: string) => void
   signal: AbortSignal
   heartbeatMs?: number
@@ -86,7 +93,7 @@ export async function startRunner({
   const heartbeat = async () => {
     const res = await call('/api/agent/heartbeat', {
       name,
-      capabilities: CAPABILITIES,
+      capabilities: { ...CAPABILITIES, pages: Object.keys(repos).length > 0 },
       active: held ? [held] : [],
       ...(pairing && { pair: true }),
     })
@@ -141,8 +148,32 @@ export async function startRunner({
     const dropped = () =>
       log(`Tarefa ${short(runId)} mudou na Lumvi; rascunho descartado.`)
     held = { runId, attemptId }
-    log(`Escrevendo rascunho (tarefa ${short(runId)})…`)
     try {
+      // A page: Claude reads the repository and answers with the files;
+      // Lumvi checks them and opens the PR. No review rounds.
+      if (run.kind === 'page') {
+        // Only the folder of the repository the PR goes to: another site's
+        // code would build the page wrong (Renato #6).
+        const repo = run.repo && repos[run.repo.toLowerCase()]
+        if (!repo)
+          throw new Error(
+            `sem pasta para ${run.repo ?? 'o repositório'}: rode \`npx @lumviai/agent repo <pasta>\``,
+          )
+        log(`Montando a página no repositório (tarefa ${short(runId)})…`)
+        const files = await claude(run.messages, { ...opts, repo })
+        const done = await step<{ status: string; reason: string | null }>(
+          'complete',
+          files,
+        )
+        if (!done) return dropped()
+        log(
+          done.status === 'draft_ready'
+            ? `Página enviada; a Lumvi abre o PR (tarefa ${short(runId)}).`
+            : `A Lumvi recusou os arquivos (${done.reason}); a tarefa ${short(runId)} precisa de você.`,
+        )
+        return
+      }
+      log(`Escrevendo rascunho (tarefa ${short(runId)})…`)
       let text = await claude(run.messages, opts)
       for (;;) {
         const checked = await step<{ review: Msg[] | null }>('check', text)

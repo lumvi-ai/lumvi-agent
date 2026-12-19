@@ -93,6 +93,11 @@ export function promptOf(turns: Msg[]): string {
 
 /** One model call's limit; a draft takes seconds, a slow model a minute or two. */
 const CALL_MS = 5 * 60_000
+/** A page run reads the repository first: more time. */
+const PAGE_MS = 15 * 60_000
+
+/** What a page run may do in the repository: read, list, search. */
+export const READ_ONLY = 'Read,Glob,Grep'
 
 const SIGN_IN = /\/login|log ?in|not logged|authenticat|api key/i
 
@@ -103,11 +108,17 @@ export async function runClaude(
     model,
     effort,
     signal,
-    timeoutMs = CALL_MS,
+    repo,
+    timeoutMs = repo ? PAGE_MS : CALL_MS,
   }: {
     model: string
     effort: string
     signal?: AbortSignal
+    /**
+     * A page run: Claude reads this folder (the site's repository) with
+     * read-only tools; it can't change, run or fetch anything.
+     */
+    repo?: string
     timeoutMs?: number
   },
 ): Promise<string> {
@@ -125,10 +136,11 @@ export async function runClaude(
   const [first, ...rest] = messages
   const system = first?.role === 'system' ? first.content : null
   const turns = system === null ? messages : rest
-  const cwd = await mkdtemp(join(tmpdir(), 'lumvi-agent-'))
+  const cwd = repo ?? (await mkdtemp(join(tmpdir(), 'lumvi-agent-')))
   try {
     // The spike's flags (2026-12-07): no tools, no settings, no MCP, no saved
     // session. Never --bare: it skips the keychain, so no subscription login.
+    // A page run gets the read-only tools only, in its repository.
     const ran = await exec(
       [
         '-p',
@@ -137,7 +149,7 @@ export async function runClaude(
         '--effort',
         effort,
         '--tools',
-        '',
+        repo ? READ_ONLY : '',
         '--setting-sources',
         '',
         '--strict-mcp-config',
@@ -178,6 +190,7 @@ export async function runClaude(
       )
     throw new ClaudeError('failed', `O Claude Code falhou (código ${code}).`)
   } finally {
-    await rm(cwd, { recursive: true, force: true })
+    // Only our temporary folder: never the repository.
+    if (!repo) await rm(cwd, { recursive: true, force: true })
   }
 }

@@ -25,7 +25,7 @@ export class SignInNeeded extends Error {}
 const agentResource = (server: string) => `${server}/api/agent`
 const SCOPE = 'agent:run offline_access'
 
-const configDir = () =>
+export const configDir = () =>
   join(process.env.XDG_CONFIG_HOME ?? join(homedir(), '.config'), 'lumvi-agent')
 export const credsFile = () => join(configDir(), 'credentials.json')
 

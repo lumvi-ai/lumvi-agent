@@ -12,8 +12,14 @@ rules, revises it if needed, and sends it back to the task for you to review.
 - `install` runs it in the background: it starts when you log in to your
   computer and restarts if it crashes. Without `install`, it works only while
   its terminal is open.
-- Claude runs with **no tools**: no files, no shell, no web. Each step runs
-  in an empty temporary folder that is deleted afterwards.
+- For a draft, Claude runs with **no tools**: no files, no shell, no web. Each
+  step runs in an empty temporary folder that is deleted afterwards.
+- For a **new page** (Gerar página → Enviar para o meu agente), Claude reads
+  your site's repository, the folder you set with `repo`, with **read-only
+  tools** (Read, Glob, Grep: no edits, no shell, no web), and answers with the
+  page's files. Lumvi checks them and opens the pull request through its
+  GitHub app; nothing is written on your computer. Without a folder set, this
+  computer takes no page tasks.
 
 ## Use
 
@@ -26,7 +32,12 @@ npx @lumviai/agent uninstall # stops it and removes the background service
 npx @lumviai/agent          # signs in if needed, then waits for tasks in this terminal
 npx @lumviai/agent login    # sign in again, and make this computer your agent's
 npx @lumviai/agent logout   # forget the sign-in on this computer
+npx @lumviai/agent repo ~/code/my-site  # your site's repository, for new pages
+npx @lumviai/agent repo     # show the folder set
 ```
+
+After setting the folder, restart the agent (`install` again, or Ctrl+C and
+run it again).
 
 With `ANTHROPIC_API_KEY`, `install` refuses: the key is only in your shell,
 and it is not copied to a service file. Run `npx @lumviai/agent` in a terminal
