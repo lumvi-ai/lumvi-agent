@@ -4,7 +4,7 @@
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
-import { createServer } from 'node:http'
+import { createServer, type ServerResponse } from 'node:http'
 import { homedir, hostname } from 'node:os'
 import { join } from 'node:path'
 
@@ -140,6 +140,15 @@ export async function login(
   const caught = new Promise<{ code: string } | { error: string }>((r) => {
     settle = r
   })
+  // The sign-in tab waits for the outcome (token saved or not) before it
+  // lands on Lumvi's page, in the language its consent page just used.
+  let tab: ServerResponse | null = null
+  const land = (res: ServerResponse, ok: boolean) =>
+    res
+      .writeHead(302, {
+        location: `${server}/agent/connected${ok ? '' : '?failed'}`,
+      })
+      .end()
   const http = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1')
     if (url.pathname !== '/callback') {
@@ -147,18 +156,13 @@ export async function login(
       return
     }
     const code = url.searchParams.get('code')
-    const ok = url.searchParams.get('state') === state && code
-    // Lumvi's own page, in the language its consent page just used.
-    res
-      .writeHead(302, {
-        location: `${server}/agent/connected${ok ? '' : '?failed'}`,
-      })
-      .end()
-    settle(
-      ok
-        ? { code }
-        : { error: url.searchParams.get('error') ?? 'state_mismatch' },
-    )
+    if (url.searchParams.get('state') !== state || !code || tab) {
+      land(res, false)
+      settle({ error: url.searchParams.get('error') ?? 'state_mismatch' })
+      return
+    }
+    tab = res
+    settle({ code })
   })
   await new Promise<void>((r) => http.listen(0, '127.0.0.1', r))
   const timer = setTimeout(() => settle({ error: 'timeout' }), timeoutMs)
@@ -212,7 +216,11 @@ export async function login(
     })
     const creds = { ...toCreds(server, clientId, t, null), pairPending: true }
     await saveCreds(creds)
+    if (tab) land(tab, true)
     return creds
+  } catch (e) {
+    if (tab) land(tab, false)
+    throw e
   } finally {
     clearTimeout(timer)
     http.close()
