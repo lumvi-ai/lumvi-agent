@@ -10,6 +10,8 @@ type Claimed = {
   attemptId: string
   model: string
   effort: string
+  /** `page`: the files for a new page, read from the repository (Lumvi 0.3+). */
+  kind?: 'draft' | 'page'
   messages: Msg[]
 }
 
@@ -34,6 +36,7 @@ export async function startRunner({
   pair,
   onPaired = async () => {},
   claude = runClaude,
+  repo = null,
   log = console.log,
   signal,
   heartbeatMs = 30_000,
@@ -47,6 +50,8 @@ export async function startRunner({
   /** The pairing heartbeat landed; called once. */
   onPaired?: () => Promise<void>
   claude?: typeof runClaude
+  /** The site's repository folder: with it, this runner takes page runs. */
+  repo?: string | null
   log?: (line: string) => void
   signal: AbortSignal
   heartbeatMs?: number
@@ -86,7 +91,7 @@ export async function startRunner({
   const heartbeat = async () => {
     const res = await call('/api/agent/heartbeat', {
       name,
-      capabilities: CAPABILITIES,
+      capabilities: { ...CAPABILITIES, pages: repo !== null },
       active: held ? [held] : [],
       ...(pairing && { pair: true }),
     })
@@ -141,8 +146,26 @@ export async function startRunner({
     const dropped = () =>
       log(`Tarefa ${short(runId)} mudou na Lumvi; rascunho descartado.`)
     held = { runId, attemptId }
-    log(`Escrevendo rascunho (tarefa ${short(runId)})…`)
     try {
+      // A page: Claude reads the repository and answers with the files;
+      // Lumvi checks them and opens the PR. No review rounds.
+      if (run.kind === 'page') {
+        if (!repo) throw new Error('sem pasta do repositório')
+        log(`Montando a página no repositório (tarefa ${short(runId)})…`)
+        const files = await claude(run.messages, { ...opts, repo })
+        const done = await step<{ status: string; reason: string | null }>(
+          'complete',
+          files,
+        )
+        if (!done) return dropped()
+        log(
+          done.status === 'draft_ready'
+            ? `Página enviada; a Lumvi abre o PR (tarefa ${short(runId)}).`
+            : `A Lumvi recusou os arquivos (${done.reason}); a tarefa ${short(runId)} precisa de você.`,
+        )
+        return
+      }
+      log(`Escrevendo rascunho (tarefa ${short(runId)})…`)
       let text = await claude(run.messages, opts)
       for (;;) {
         const checked = await step<{ review: Msg[] | null }>('check', text)

@@ -17,10 +17,15 @@ function world({
   saved = CREDS as Creds | null,
   claude = { version: '9.9.9' } as { version: string } | null,
   stop = 'stopped' as Stop,
+  repo = null as string | null,
 } = {}) {
   const did: string[] = []
   const lines: string[] = []
-  let runner: { pair: boolean; onPaired: () => Promise<void> } | null = null
+  let runner: {
+    pair: boolean
+    onPaired: () => Promise<void>
+    repo: string | null
+  } | null = null
   const deps = {
     loadCreds: async (server: string) => {
       did.push(`load ${server}`)
@@ -41,6 +46,7 @@ function world({
     startRunner: async (o: {
       pair: boolean
       onPaired: () => Promise<void>
+      repo: string | null
     }) => {
       runner = o
       return stop
@@ -52,6 +58,11 @@ function world({
     },
     uninstallService: async () => {
       did.push('uninstall')
+    },
+    loadRepo: async () => repo,
+    saveRepo: async (path: string) => {
+      did.push(`repo ${path}`)
+      return path === '/nope' ? null : `/abs${path}`
     },
   }
   return {
@@ -202,4 +213,30 @@ test('install with ANTHROPIC_API_KEY keeps you on the terminal mode', async (t) 
   assert.equal(await main(['install'], w.opts), 1)
   assert.deepEqual(w.did, [])
   assert.match(w.lines.at(-1) ?? '', /npx @lumviai\/agent` e deixe o terminal aberto/)
+})
+
+test('repo saves the site folder, or shows it; the runner gets it', async () => {
+  const set = world()
+  assert.equal(await main(['repo', '/site'], set.opts), 0)
+  assert.deepEqual(set.did, ['repo /site'])
+  assert.match(set.lines.at(-1) ?? '', /Repositório do site: \/abs\/site/)
+  const missing = world()
+  assert.equal(await main(['repo', '/nope'], missing.opts), 1)
+  assert.match(missing.lines.at(-1) ?? '', /Pasta não encontrada/)
+  const none = world()
+  assert.equal(await main(['repo'], none.opts), 0)
+  assert.match(none.lines.at(-1) ?? '', /Nenhuma pasta definida/)
+  const shown = world({ repo: '/abs/site' })
+  assert.equal(await main(['repo'], shown.opts), 0)
+  assert.match(shown.lines.at(-1) ?? '', /\/abs\/site/)
+  assert.equal(await main(['repo', 'a', 'b'], world().opts), 1)
+
+  const running = world({ repo: '/abs/site' })
+  await main([], running.opts)
+  assert.equal(running.runner()?.repo, '/abs/site')
+  assert.ok(running.lines.some((l) => l.includes('lidas em /abs/site')))
+  const without = world()
+  await main([], without.opts)
+  assert.equal(without.runner()?.repo, null)
+  assert.ok(without.lines.some((l) => l.includes('repo <pasta>')))
 })

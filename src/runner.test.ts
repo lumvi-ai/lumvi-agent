@@ -465,3 +465,72 @@ test('not_paired during the finish stops at once, without retrying', async () =>
   )
   assert.equal(hits(l.calls, '/complete'), 1)
 })
+
+test('a page run reads the repository and sends the files straight to complete', async () => {
+  const seen: { repo?: string }[] = []
+  const claude = async (_m: Msg[], o: { repo?: string }) => {
+    seen.push(o)
+    return '{"files":[]}'
+  }
+  const page = { ...RUN, kind: 'page' }
+  const l = lumvi(
+    {
+      '/api/agent/claim': [{ status: 200, body: page }, { status: 204 }],
+      '/api/agent/runs/:id/complete': [
+        { status: 200, body: { status: 'needs_you', reason: 'bad_files' } },
+      ],
+    },
+    (c) => hits(c, '/complete') > 0,
+  )
+  await startRunner({ ...fast, ...l, pair: false, claude, repo: '/site' })
+  assert.equal(seen[0]?.repo, '/site')
+  assert.equal(hits(l.calls, '/check'), 0)
+  const done = l.calls.find((c) => c.path.endsWith('/complete'))
+  assert.equal(done?.body.text, '{"files":[]}')
+  assert.match(l.lines.join('\n'), /recusou os arquivos \(bad_files\)/)
+  // The heartbeat says it takes pages, with a folder only.
+  const beat = l.calls.find((c) => c.path === '/api/agent/heartbeat')
+  assert.equal(
+    (beat?.body.capabilities as { pages?: boolean } | undefined)?.pages,
+    true,
+  )
+})
+
+test('a page run opens its PR; without a folder it is left to its lease', async () => {
+  const page = { ...RUN, kind: 'page' }
+  const ok = lumvi(
+    {
+      '/api/agent/claim': [{ status: 200, body: page }, { status: 204 }],
+      '/api/agent/runs/:id/complete': [
+        { status: 200, body: { status: 'draft_ready', reason: null } },
+      ],
+    },
+    (c) => hits(c, '/complete') > 0,
+  )
+  await startRunner({
+    ...fast,
+    ...ok,
+    pair: false,
+    claude: async () => '{"files":[]}',
+    repo: '/site',
+  })
+  assert.match(ok.lines.join('\n'), /a Lumvi abre o PR/)
+
+  const bare = lumvi(
+    { '/api/agent/claim': [{ status: 200, body: page }, { status: 204 }] },
+    (c) => hits(c, '/claim') > 1,
+  )
+  await startRunner({
+    ...fast,
+    ...bare,
+    pair: false,
+    claude: async () => 'x',
+  })
+  assert.equal(hits(bare.calls, '/complete'), 0)
+  assert.match(bare.lines.join('\n'), /sem pasta do repositório/)
+  const beat = bare.calls.find((c) => c.path === '/api/agent/heartbeat')
+  assert.equal(
+    (beat?.body.capabilities as { pages?: boolean } | undefined)?.pages,
+    false,
+  )
+})

@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import {
@@ -136,4 +144,14 @@ test('a call that never finishes is stopped at its deadline', async () => {
     (e) => e instanceof ClaudeError && e.code === 'timeout',
   )
   assert.ok(Date.now() - started < 2000)
+})
+
+test('a page run reads its repository with read-only tools, and keeps the folder', async () => {
+  as('echo')
+  const repo = mkdtempSync(join(tmpdir(), 'site-'))
+  const seen = JSON.parse(await runClaude(draft, { ...opts, repo }))
+  assert.equal(seen.argv[seen.argv.indexOf('--tools') + 1], 'Read,Glob,Grep')
+  assert.equal(realpathSync(seen.cwd), realpathSync(repo))
+  assert.equal(existsSync(repo), true, 'the repository is never removed')
+  rmSync(repo, { recursive: true })
 })
